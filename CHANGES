@@ -23,6 +23,15 @@ Features added
   of line numbers for code-blocks
 * #7853: C and C++, support parameterized GNU style attributes.
 * #7888: napoleon: Add aliases Warn and Raise.
+* napoleon: Improve parsing and rendering of NumPy-style parameter type
+  annotations. Plain type names are now wrapped in cross-reference roles,
+  common patterns such as union types (``int or str``), value sets
+  (``{1, 2, 3}``), container forms (``list of int``), and
+  ``optional``/``default`` markers are recognized, and malformed type
+  fragments emit actionable warnings.
+* napoleon: Add :confval:`napoleon_type_aliases` to map user-defined type
+  shorthand names to their canonical targets when converting NumPy-style
+  docstrings.
 * C, added :rst:dir:`c:alias` directive for inserting copies
   of existing declarations.
 * #7745: html: inventory is broken if the docname contains a space

@@ -248,6 +248,11 @@ class Config:
         section. If the entry is a tuple/list/indexed container, the first entry
         is the name of the section, the second is the section key to emulate.
 
+    napoleon_type_aliases : :obj:`dict` (Defaults to None)
+        A mapping of type names to replacement strings, used during NumPy-style
+        type conversion. For example, ``{'np.ndarray': ':class:`numpy.ndarray`'}``
+        will replace occurrences of ``np.ndarray`` in type annotations with the
+        given reST cross-reference. Only applies to NumPy-style docstring parsing.
 
     """
     _config_values = {
@@ -263,7 +268,8 @@ class Config:
         'napoleon_use_param': (True, 'env'),
         'napoleon_use_rtype': (True, 'env'),
         'napoleon_use_keyword': (True, 'env'),
-        'napoleon_custom_sections': (None, 'env')
+        'napoleon_custom_sections': (None, 'env'),
+        'napoleon_type_aliases': (None, 'env')
     }
 
     def __init__(self, **settings: Any) -> None:

@@ -68,7 +68,7 @@ Sample namedtuple subclass
 
    Adds a newline after the type
 
-   :type: Type
+   :type: :class:`Type`
 """
 
         self.assertEqual(expected, actual)
@@ -1405,7 +1405,7 @@ arg_ : type
 
         expected = """
 :ivar arg_: some description
-:vartype arg_: type
+:vartype arg_: :class:`type`
 """
 
         config = Config(napoleon_use_ivar=True)
@@ -1425,7 +1425,7 @@ arg_ : type
 
         expected = """
 :ivar arg\\_: some description
-:vartype arg\\_: type
+:vartype arg\\_: :class:`type`
 """
 
         config = Config(napoleon_use_ivar=True)
@@ -1793,59 +1793,59 @@ definition_after_normal_text : int
         expected = """One line summary.
 
 :param no_list:
-:type no_list: int
+:type no_list: :class:`int`
 :param one_bullet_empty:
                          *
-:type one_bullet_empty: int
+:type one_bullet_empty: :class:`int`
 :param one_bullet_single_line:
                                - first line
-:type one_bullet_single_line: int
+:type one_bullet_single_line: :class:`int`
 :param one_bullet_two_lines:
                              +   first line
                                  continued
-:type one_bullet_two_lines: int
+:type one_bullet_two_lines: :class:`int`
 :param two_bullets_single_line:
                                 -  first line
                                 -  second line
-:type two_bullets_single_line: int
+:type two_bullets_single_line: :class:`int`
 :param two_bullets_two_lines:
                               * first line
                                 continued
                               * second line
                                 continued
-:type two_bullets_two_lines: int
+:type two_bullets_two_lines: :class:`int`
 :param one_enumeration_single_line:
                                     1.  first line
-:type one_enumeration_single_line: int
+:type one_enumeration_single_line: :class:`int`
 :param one_enumeration_two_lines:
                                   1)   first line
                                        continued
-:type one_enumeration_two_lines: int
+:type one_enumeration_two_lines: :class:`int`
 :param two_enumerations_one_line:
                                   (iii) first line
                                   (iv) second line
-:type two_enumerations_one_line: int
+:type two_enumerations_one_line: :class:`int`
 :param two_enumerations_two_lines:
                                    a. first line
                                       continued
                                    b. second line
                                       continued
-:type two_enumerations_two_lines: int
+:type two_enumerations_two_lines: :class:`int`
 :param one_definition_one_line:
                                 item 1
                                     first line
-:type one_definition_one_line: int
+:type one_definition_one_line: :class:`int`
 :param one_definition_two_lines:
                                  item 1
                                      first line
                                      continued
-:type one_definition_two_lines: int
+:type one_definition_two_lines: :class:`int`
 :param two_definitions_one_line:
                                  item 1
                                      first line
                                  item 2
                                      second line
-:type two_definitions_one_line: int
+:type two_definitions_one_line: :class:`int`
 :param two_definitions_two_lines:
                                   item 1
                                       first line
@@ -1853,14 +1853,14 @@ definition_after_normal_text : int
                                   item 2
                                       second line
                                       continued
-:type two_definitions_two_lines: int
+:type two_definitions_two_lines: :class:`int`
 :param one_definition_blank_line:
                                   item 1
 
                                       first line
 
                                       extra first line
-:type one_definition_blank_line: int
+:type one_definition_blank_line: :class:`int`
 :param two_definitions_blank_lines:
                                     item 1
 
@@ -1873,12 +1873,12 @@ definition_after_normal_text : int
                                         second line
 
                                         extra second line
-:type two_definitions_blank_lines: int
+:type two_definitions_blank_lines: :class:`int`
 :param definition_after_normal_text: text line
 
                                      item 1
                                          first line
-:type definition_after_normal_text: int
+:type definition_after_normal_text: :class:`int`
 """
         config = Config(napoleon_use_param=True)
         actual = str(NumpyDocstring(docstring, config))
@@ -1989,5 +1989,375 @@ Do as you please
 
 :keyword gotham_is_yours: shall interfere.
 :kwtype gotham_is_yours: None
+"""
+        self.assertEqual(expected, actual)
+
+    def test_numpy_type_conversion_simple_types(self):
+        """Test that simple types are converted to :class: roles."""
+        docstring = """\
+Parameters
+----------
+x : int
+    An integer.
+y : str
+    A string.
+z : numpy.ndarray
+    An array.
+"""
+        config = Config(napoleon_use_param=True)
+        actual = str(NumpyDocstring(docstring, config))
+        expected = """\
+:param x: An integer.
+:type x: :class:`int`
+:param y: A string.
+:type y: :class:`str`
+:param z: An array.
+:type z: :class:`numpy.ndarray`
+"""
+        self.assertEqual(expected, actual)
+
+    def test_numpy_type_conversion_union_types(self):
+        """Test that 'or'-separated union types are converted."""
+        docstring = """\
+Parameters
+----------
+x : int or str
+    An int or string.
+y : float or None
+    A float or None.
+"""
+        config = Config(napoleon_use_param=True)
+        actual = str(NumpyDocstring(docstring, config))
+        expected = """\
+:param x: An int or string.
+:type x: :class:`int` or :class:`str`
+:param y: A float or None.
+:type y: :class:`float` or :obj:`None`
+"""
+        self.assertEqual(expected, actual)
+
+    def test_numpy_type_conversion_optional(self):
+        """Test that optional and default markers are preserved."""
+        docstring = """\
+Parameters
+----------
+x : int, optional
+    An optional int.
+y : str, default 'hello'
+    A string with default.
+"""
+        config = Config(napoleon_use_param=True)
+        actual = str(NumpyDocstring(docstring, config))
+        expected = """\
+:param x: An optional int.
+:type x: :class:`int`, optional
+:param y: A string with default.
+:type y: :class:`str`, default 'hello'
+"""
+        self.assertEqual(expected, actual)
+
+    def test_numpy_type_conversion_container_of(self):
+        """Test 'of'-based container forms."""
+        docstring = """\
+Parameters
+----------
+x : list of int
+    A list of ints.
+y : dict of str to int
+    A dict mapping strs to ints.
+"""
+        config = Config(napoleon_use_param=True)
+        actual = str(NumpyDocstring(docstring, config))
+        expected = """\
+:param x: A list of ints.
+:type x: :class:`list` of :class:`int`
+:param y: A dict mapping strs to ints.
+:type y: :class:`dict` of :class:`str` to :class:`int`
+"""
+        self.assertEqual(expected, actual)
+
+    def test_numpy_type_conversion_value_sets(self):
+        """Test that value sets are left unchanged."""
+        docstring = """\
+Parameters
+----------
+method : {'mean', 'median'}
+    The method to use.
+x : {0, 1, 2}
+    The value.
+"""
+        config = Config(napoleon_use_param=True)
+        actual = str(NumpyDocstring(docstring, config))
+        expected = """\
+:param method: The method to use.
+:type method: {'mean', 'median'}
+:param x: The value.
+:type x: {0, 1, 2}
+"""
+        self.assertEqual(expected, actual)
+
+    def test_numpy_type_conversion_existing_roles(self):
+        """Test that types with existing reST roles are left unchanged."""
+        docstring = """\
+Parameters
+----------
+x : :class:`numpy.ndarray`
+    An array.
+"""
+        config = Config(napoleon_use_param=True)
+        actual = str(NumpyDocstring(docstring, config))
+        expected = """\
+:param x: An array.
+:type x: :class:`numpy.ndarray`
+"""
+        self.assertEqual(expected, actual)
+
+    def test_numpy_type_conversion_container_brackets(self):
+        """Test container types with bracket notation."""
+        docstring = """\
+Parameters
+----------
+x : list[int]
+    A list of ints.
+y : Dict[str, int]
+    A dict.
+"""
+        config = Config(napoleon_use_param=True)
+        actual = str(NumpyDocstring(docstring, config))
+        expected = """\
+:param x: A list of ints.
+:type x: :class:`list`\\[:class:`int`]
+:param y: A dict.
+:type y: :class:`Dict`\\[:class:`str`, :class:`int`]
+"""
+        self.assertEqual(expected, actual)
+
+    def test_numpy_type_conversion_container_parens(self):
+        """Test container types with paren notation."""
+        docstring = """\
+Parameters
+----------
+x : tuple(int, str)
+    A tuple.
+"""
+        config = Config(napoleon_use_param=True)
+        actual = str(NumpyDocstring(docstring, config))
+        expected = """\
+:param x: A tuple.
+:type x: :class:`tuple`\\(:class:`int`, :class:`str`)
+"""
+        self.assertEqual(expected, actual)
+
+    def test_numpy_type_aliases(self):
+        """Test that napoleon_type_aliases are applied."""
+        docstring = """\
+Parameters
+----------
+x : npt.NDArray
+    An array.
+"""
+        config = Config(
+            napoleon_use_param=True,
+            napoleon_type_aliases={'npt.NDArray': ':class:`numpy.typing.NDArray`'})
+        actual = str(NumpyDocstring(docstring, config))
+        expected = """\
+:param x: An array.
+:type x: :class:`numpy.typing.NDArray`
+"""
+        self.assertEqual(expected, actual)
+
+    def test_numpy_type_conversion_special_values(self):
+        """Test None, True, False are wrapped with :obj:."""
+        docstring = """\
+Parameters
+----------
+x : None
+    Nothing.
+y : True
+    Always true.
+"""
+        config = Config(napoleon_use_param=True)
+        actual = str(NumpyDocstring(docstring, config))
+        expected = """\
+:param x: Nothing.
+:type x: :obj:`None`
+:param y: Always true.
+:type y: :obj:`True`
+"""
+        self.assertEqual(expected, actual)
+
+    def test_numpy_type_conversion_malformed_warning(self):
+        """Test that malformed type tokens emit warnings with source context."""
+        docstring = """\
+Parameters
+----------
+x : not a valid type!
+    Description.
+"""
+        config = Config(napoleon_use_param=True)
+        with self.assertLogs('sphinx.sphinx.ext.napoleon.docstring',
+                             level='WARNING') as cm:
+            actual = str(NumpyDocstring(docstring, config))
+        self.assertTrue(any('invalid NumPy type' in msg for msg in cm.output))
+        # Still produces best-effort output
+        self.assertIn(':type x:', actual)
+
+    def test_numpy_type_conversion_malformed_unbalanced_brackets(self):
+        """Test that unbalanced brackets produce a specific diagnostic."""
+        docstring = """\
+Parameters
+----------
+x : list[int
+    Description.
+"""
+        config = Config(napoleon_use_param=True)
+        with self.assertLogs('sphinx.sphinx.ext.napoleon.docstring',
+                             level='WARNING') as cm:
+            actual = str(NumpyDocstring(docstring, config))
+        self.assertTrue(
+            any('unbalanced brackets' in msg for msg in cm.output))
+        self.assertIn(':type x:', actual)
+
+    def test_numpy_type_conversion_malformed_unbalanced_parens(self):
+        """Test that unbalanced parentheses produce a specific diagnostic."""
+        docstring = """\
+Parameters
+----------
+x : tuple(int, str
+    Description.
+"""
+        config = Config(napoleon_use_param=True)
+        with self.assertLogs('sphinx.sphinx.ext.napoleon.docstring',
+                             level='WARNING') as cm:
+            actual = str(NumpyDocstring(docstring, config))
+        self.assertTrue(
+            any('unbalanced parentheses' in msg for msg in cm.output))
+        self.assertIn(':type x:', actual)
+
+    def test_numpy_type_conversion_malformed_unbalanced_quotes(self):
+        """Test that unbalanced quotes produce a specific diagnostic."""
+        docstring = """\
+Parameters
+----------
+x : 'incomplete
+    Description.
+"""
+        config = Config(napoleon_use_param=True)
+        with self.assertLogs('sphinx.sphinx.ext.napoleon.docstring',
+                             level='WARNING') as cm:
+            actual = str(NumpyDocstring(docstring, config))
+        self.assertTrue(
+            any('unbalanced quotes' in msg for msg in cm.output))
+        self.assertIn(':type x:', actual)
+
+    def test_numpy_type_conversion_malformed_includes_source_name(self):
+        """Test that warnings include the object name for source context."""
+        docstring = """\
+Parameters
+----------
+x : not valid!
+    Description.
+"""
+        config = Config(napoleon_use_param=True)
+        with self.assertLogs('sphinx.sphinx.ext.napoleon.docstring',
+                             level='WARNING') as cm:
+            actual = str(NumpyDocstring(docstring, config, app=None,
+                                        what='function',
+                                        name='mymodule.myfunc'))
+        self.assertTrue(
+            any('mymodule.myfunc' in msg for msg in cm.output))
+
+    def test_numpy_type_conversion_skipped_when_use_param_false(self):
+        """Test that type conversion is NOT applied when use_param=False."""
+        docstring = """\
+Parameters
+----------
+x : int
+    An integer.
+"""
+        config = Config(napoleon_use_param=False)
+        actual = str(NumpyDocstring(docstring, config))
+        expected = """\
+:Parameters: **x** (*int*) -- An integer.
+"""
+        self.assertEqual(expected, actual)
+
+    def test_numpy_type_conversion_returns_gated_by_use_rtype(self):
+        """Test that return type conversion only applies when use_rtype=True."""
+        docstring = """\
+Returns
+-------
+int
+    The result.
+"""
+        # use_rtype=True → conversion applied
+        config = Config(napoleon_use_rtype=True)
+        actual = str(NumpyDocstring(docstring, config))
+        expected = """\
+:returns: The result.
+:rtype: :class:`int`
+"""
+        self.assertEqual(expected, actual)
+
+        # use_rtype=False → no conversion, type rendered inline
+        config = Config(napoleon_use_rtype=False)
+        actual = str(NumpyDocstring(docstring, config))
+        expected = """\
+:returns: *int* -- The result.
+"""
+        self.assertEqual(expected, actual)
+
+    def test_numpy_type_conversion_attributes_always_applied(self):
+        """Test that attributes always get type conversion regardless of use_param."""
+        docstring = """\
+Attributes
+----------
+x : int
+    An integer attribute.
+"""
+        config = Config(napoleon_use_param=False, napoleon_use_ivar=False)
+        actual = str(NumpyDocstring(docstring, config))
+        expected = """\
+.. attribute:: x
+
+   An integer attribute.
+
+   :type: :class:`int`
+"""
+        self.assertEqual(expected, actual)
+
+    def test_numpy_type_conversion_keywords_gated_by_use_keyword(self):
+        """Test that keyword type conversion only applies when use_keyword=True."""
+        docstring = """\
+Keyword Arguments
+-----------------
+x : int
+    An integer.
+"""
+        # use_keyword=True → conversion applied
+        config = Config(napoleon_use_keyword=True)
+        actual = str(NumpyDocstring(docstring, config))
+        self.assertIn(':class:`int`', actual)
+
+        # use_keyword=False → no conversion
+        config = Config(napoleon_use_keyword=False)
+        actual = str(NumpyDocstring(docstring, config))
+        self.assertNotIn(':class:', actual)
+        self.assertIn('*int*', actual)
+
+    def test_google_docstring_types_not_affected(self):
+        """Test that Google-style type parsing is NOT affected by type conversion."""
+        docstring = """\
+Args:
+    x (int): An integer.
+    y (str): A string.
+"""
+        config = Config(napoleon_use_param=True)
+        actual = str(GoogleDocstring(docstring, config))
+        expected = """\
+:param x: An integer.
+:type x: int
+:param y: A string.
+:type y: str
 """
         self.assertEqual(expected, actual)

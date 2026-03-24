@@ -274,6 +274,7 @@ sure that "sphinx.ext.napoleon" is enabled in `conf.py`::
     napoleon_use_ivar = False
     napoleon_use_param = True
     napoleon_use_rtype = True
+    napoleon_type_aliases = None
 
 .. _Google style:
    https://google.github.io/styleguide/pyguide.html
@@ -480,3 +481,55 @@ sure that "sphinx.ext.napoleon" is enabled in `conf.py`::
    **If False**::
 
        :returns: *bool* -- True if successful, False otherwise
+
+.. confval:: napoleon_type_aliases
+
+   A mapping to translate type names to other names or references when
+   converting NumPy-style type annotations to reStructuredText.
+   *Defaults to None.*
+
+   This option is useful for shortening long dotted paths, or for
+   redirecting project-local shorthand names to their canonical
+   fully-qualified targets so cross-references resolve correctly.
+
+   .. note:: Type aliases only apply to `NumPy style`_ docstrings.
+      Google-style docstrings are not affected.  The mapping is applied
+      when the relevant formatting option is enabled (e.g.
+      :confval:`napoleon_use_param` for parameters,
+      :confval:`napoleon_use_rtype` for return types).
+
+   With::
+
+       napoleon_type_aliases = {
+           "np.ndarray": ":class:`numpy.ndarray`",
+           "CustomType": "mypackage.CustomType",
+           "dict-like": ":term:`dict-like <mapping>`",
+       }
+
+   This `NumPy style`_ snippet::
+
+       Parameters
+       ----------
+       arr : np.ndarray
+           Input array.
+       obj : CustomType
+           A custom object.
+       mapping : dict-like
+           Any mapping.
+
+   becomes::
+
+       :param arr: Input array.
+       :type arr: :class:`numpy.ndarray`
+       :param obj: A custom object.
+       :type obj: :class:`mypackage.CustomType`
+       :param mapping: Any mapping.
+       :type mapping: :term:`dict-like <mapping>`
+
+   Aliases are applied before any other type processing, so an alias
+   that expands to a plain identifier (``"CustomType":
+   "mypackage.CustomType"``) will still be wrapped in a ``:class:``
+   role automatically.  Aliases that expand to explicit reST roles
+   (``":class:`numpy.ndarray`"``) or other markup are used verbatim.
+
+   .. versionadded:: 3.2

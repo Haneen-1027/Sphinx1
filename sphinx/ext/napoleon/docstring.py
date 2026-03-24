@@ -18,7 +18,10 @@ from typing import Any, Callable, Dict, List, Tuple, Union
 from sphinx.application import Sphinx
 from sphinx.config import Config as SphinxConfig
 from sphinx.ext.napoleon.iterators import modify_iter
-from sphinx.locale import _
+from sphinx.locale import _, __
+from sphinx.util import logging
+
+logger = logging.getLogger(__name__)
 
 if False:
     # For type annotation
@@ -895,6 +898,315 @@ class NumpyDocstring(GoogleDocstring):
         _desc = self._dedent(self._consume_indented_block(indent))
         _desc = self.__class__(_desc, self._config).lines()
         return _name, _type, _desc
+
+    def _convert_type_fields(
+        self, fields: List[Tuple[str, str, List[str]]]
+    ) -> List[Tuple[str, str, List[str]]]:
+        """Apply NumPy type spec conversion to a list of parsed fields."""
+        return [
+            (_name, self._convert_numpy_type_spec(_type) if _type else _type,
+             _desc)
+            for _name, _type, _desc in fields
+        ]
+
+    def _parse_parameters_section(self, section: str) -> List[str]:
+        fields = self._consume_fields()
+        if self._config.napoleon_use_param:
+            fields = self._convert_type_fields(fields)
+            return self._format_docutils_params(fields)
+        else:
+            return self._format_fields(_('Parameters'), fields)
+
+    def _parse_keyword_arguments_section(self, section: str) -> List[str]:
+        fields = self._consume_fields()
+        if self._config.napoleon_use_keyword:
+            fields = self._convert_type_fields(fields)
+            return self._format_docutils_params(
+                fields,
+                field_role="keyword",
+                type_role="kwtype")
+        else:
+            return self._format_fields(_('Keyword Arguments'), fields)
+
+    def _parse_attributes_section(self, section: str) -> List[str]:
+        fields = self._consume_fields()
+        fields = self._convert_type_fields(fields)
+        lines = []
+        for _name, _type, _desc in fields:
+            if self._config.napoleon_use_ivar:
+                _name = self._qualify_name(_name, self._obj)
+                field = ':ivar %s: ' % _name
+                lines.extend(self._format_block(field, _desc))
+                if _type:
+                    lines.append(':vartype %s: %s' % (_name, _type))
+            else:
+                lines.append('.. attribute:: ' + _name)
+                if self._opt and 'noindex' in self._opt:
+                    lines.append('   :noindex:')
+                lines.append('')
+
+                field_lines = self._format_field('', '', _desc)
+                lines.extend(self._indent(field_lines, 3))
+                if _type:
+                    lines.append('')
+                    lines.extend(self._indent([':type: %s' % _type], 3))
+                lines.append('')
+        if self._config.napoleon_use_ivar:
+            lines.append('')
+        return lines
+
+    def _parse_other_parameters_section(self, section: str) -> List[str]:
+        if self._config.napoleon_use_param:
+            fields = self._consume_fields()
+            fields = self._convert_type_fields(fields)
+            return self._format_docutils_params(fields)
+        else:
+            return self._format_fields(
+                _('Other Parameters'), self._consume_fields())
+
+    def _parse_returns_section(self, section: str) -> List[str]:
+        fields = self._consume_returns_section()
+        multi = len(fields) > 1
+        if multi:
+            use_rtype = False
+        else:
+            use_rtype = self._config.napoleon_use_rtype
+
+        if use_rtype:
+            fields = self._convert_type_fields(fields)
+
+        lines = []  # type: List[str]
+        for _name, _type, _desc in fields:
+            if use_rtype:
+                field = self._format_field(_name, '', _desc)
+            else:
+                field = self._format_field(_name, _type, _desc)
+
+            if multi:
+                if lines:
+                    lines.extend(self._format_block('          * ', field))
+                else:
+                    lines.extend(self._format_block(':returns: * ', field))
+            else:
+                lines.extend(self._format_block(':returns: ', field))
+                if _type and use_rtype:
+                    lines.extend([':rtype: %s' % _type, ''])
+        if lines and lines[-1]:
+            lines.append('')
+        return lines
+
+    def _convert_numpy_type_spec(self, type_spec: str) -> str:
+        """Convert a NumPy-style type specification to reST format.
+
+        Handles union types (``int or str``), value sets (``{1, 2, 3}``),
+        container forms (``list of int``), optional/default indicators,
+        and applies configured type aliases.
+
+        Parameters
+        ----------
+        type_spec : str
+            The raw type specification string from the docstring.
+
+        Returns
+        -------
+        str
+            The converted type specification with appropriate reST roles.
+        """
+        if not type_spec:
+            return type_spec
+
+        # Apply type aliases first
+        type_aliases = getattr(self._config, 'napoleon_type_aliases', None)
+        if type_aliases:
+            type_spec = self._apply_type_aliases(type_spec, type_aliases)
+
+        # If already contains reST roles or backtick-code, return as-is
+        if '`' in type_spec:
+            return type_spec
+
+        return self._convert_type_spec_tokens(type_spec)
+
+    def _apply_type_aliases(self, type_spec: str, type_aliases: Dict[str, str]
+                            ) -> str:
+        """Replace type names using the configured alias mapping."""
+        for source, target in type_aliases.items():
+            # Use word-boundary replacement to avoid partial matches
+            type_spec = re.sub(
+                r'(?<![`\w.])' + re.escape(source) + r'(?![`\w.])',
+                target, type_spec)
+        return type_spec
+
+    def _convert_type_spec_tokens(self, type_spec: str) -> str:
+        """Tokenize and convert a plain type spec to reST format."""
+        # Handle value sets like {0, 1, 2} or {'mean', 'median'}
+        if type_spec.startswith('{') and type_spec.endswith('}'):
+            return type_spec
+
+        # Split off trailing "optional" or "default ..." markers
+        optional_part = ''
+        main_spec = type_spec
+        for pattern in [r',\s*optional$', r',\s*default\s*[:=]?\s*.*$',
+                        r',\s*default$']:
+            m = re.search(pattern, type_spec, re.IGNORECASE)
+            if m:
+                optional_part = type_spec[m.start():]
+                main_spec = type_spec[:m.start()].strip()
+                break
+
+        # Handle "or"-separated union types: "int or str"
+        if ' or ' in main_spec:
+            parts = re.split(r'\s+or\s+', main_spec)
+            converted = ' or '.join(
+                self._convert_single_type_token(p.strip()) for p in parts)
+            return converted + optional_part
+
+        # Handle "of"-based container forms: "list of int", "dict of str to int"
+        of_match = re.match(
+            r'^(\w+)\s+of\s+(.+)$', main_spec, re.IGNORECASE)
+        if of_match:
+            container = of_match.group(1)
+            content = of_match.group(2)
+            # Handle "dict of str to int"
+            if ' to ' in content:
+                key_part, _, val_part = content.partition(' to ')
+                converted_content = (
+                    self._convert_single_type_token(key_part.strip())
+                    + ' to '
+                    + self._convert_single_type_token(val_part.strip()))
+            else:
+                converted_content = self._convert_single_type_token(
+                    content.strip())
+            return (self._convert_single_type_token(container)
+                    + ' of ' + converted_content + optional_part)
+
+        converted = self._convert_single_type_token(main_spec)
+        return converted + optional_part
+
+    def _convert_single_type_token(self, token: str) -> str:
+        """Convert a single type token to a reST cross-reference.
+
+        Wraps plain identifiers in ``:class:`` roles.  ``None``, ``True``,
+        and ``False`` use ``:obj:``.  Tokens that already contain reST
+        markup, string literals, or numeric values are returned unchanged.
+        Malformed tokens emit a diagnostic warning and are returned as-is
+        (best-effort output).
+        """
+        token = token.strip()
+        if not token:
+            return token
+
+        # Already has reST role markup
+        if '`' in token:
+            return token
+
+        # String literals or numeric values — not types
+        if token.startswith("'") and token.endswith("'") and len(token) > 1:
+            return token
+        if token.startswith('"') and token.endswith('"') and len(token) > 1:
+            return token
+        if re.match(r'^[+-]?\d+\.?\d*$', token):
+            return token
+
+        # None, True, False → :obj:
+        if token in ('None', 'True', 'False'):
+            return ':obj:`%s`' % token
+
+        # Validate as a plausible type identifier
+        if re.match(r'^[a-zA-Z_]\w*(\.[a-zA-Z_]\w*)*$', token):
+            return ':class:`%s`' % token
+
+        # Container with brackets: list[int], Dict[str, int]
+        bracket_match = re.match(
+            r'^([a-zA-Z_]\w*(?:\.[a-zA-Z_]\w*)*)\[(.+)\]$', token)
+        if bracket_match:
+            container = bracket_match.group(1)
+            inner = bracket_match.group(2)
+            # Convert inner types separated by commas
+            inner_parts = self._split_type_args(inner)
+            converted_inner = ', '.join(
+                self._convert_single_type_token(p) for p in inner_parts)
+            return ':class:`%s`\\[%s]' % (container, converted_inner)
+
+        # Container with parens: list(int), dict(str, int)
+        paren_match = re.match(
+            r'^([a-zA-Z_]\w*(?:\.[a-zA-Z_]\w*)*)\((.+)\)$', token)
+        if paren_match:
+            container = paren_match.group(1)
+            inner = paren_match.group(2)
+            inner_parts = self._split_type_args(inner)
+            converted_inner = ', '.join(
+                self._convert_single_type_token(p) for p in inner_parts)
+            return ':class:`%s`\\(%s)' % (container, converted_inner)
+
+        # Malformed token — emit a diagnostic warning with source context
+        self._warn_malformed_type_token(token)
+        return token
+
+    def _warn_malformed_type_token(self, token: str) -> None:
+        """Emit a warning for a malformed type token.
+
+        Distinguishes common syntax issues (unbalanced brackets, unbalanced
+        quotes) from generic invalid tokens so the user gets actionable
+        feedback.
+        """
+        # Build source context string
+        location = self._name if self._name else '<unknown>'
+
+        # Check for unbalanced brackets / parentheses
+        bracket_depth = 0
+        paren_depth = 0
+        for ch in token:
+            if ch == '[':
+                bracket_depth += 1
+            elif ch == ']':
+                bracket_depth -= 1
+            elif ch == '(':
+                paren_depth += 1
+            elif ch == ')':
+                paren_depth -= 1
+
+        if bracket_depth != 0:
+            logger.warning(
+                __('malformed NumPy type %r in %s: unbalanced brackets'),
+                token, location,
+                type='napoleon', subtype='numpy_type')
+        elif paren_depth != 0:
+            logger.warning(
+                __('malformed NumPy type %r in %s: unbalanced parentheses'),
+                token, location,
+                type='napoleon', subtype='numpy_type')
+        elif (token.count("'") % 2 != 0) or (token.count('"') % 2 != 0):
+            logger.warning(
+                __('malformed NumPy type %r in %s: unbalanced quotes'),
+                token, location,
+                type='napoleon', subtype='numpy_type')
+        else:
+            logger.warning(
+                __('invalid NumPy type %r in %s: '
+                   'expected a Python type, not a free-form string'),
+                token, location,
+                type='napoleon', subtype='numpy_type')
+
+    def _split_type_args(self, args_str: str) -> List[str]:
+        """Split comma-separated type arguments respecting bracket nesting."""
+        parts = []
+        depth = 0
+        current = []
+        for char in args_str:
+            if char in ('(', '['):
+                depth += 1
+                current.append(char)
+            elif char in (')', ']'):
+                depth -= 1
+                current.append(char)
+            elif char == ',' and depth == 0:
+                parts.append(''.join(current).strip())
+                current = []
+            else:
+                current.append(char)
+        if current:
+            parts.append(''.join(current).strip())
+        return parts
 
     def _consume_returns_section(self) -> List[Tuple[str, str, List[str]]]:
         return self._consume_fields(prefer_type=True)
